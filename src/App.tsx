@@ -9,6 +9,7 @@ import { readRolesFromClaims, readRolesFromToken } from './authClaims'
 import type { Role } from './roles'
 import { digitalFixApi } from './api'
 import type { CatalogService, OrderStatus, SparePart, WorkOrder } from './api'
+import { AuditView, ReportsView } from './ReportsAudit'
 import './App.css'
 
 type View = 'dashboard' | 'workorders' | 'catalog' | 'spareparts' | 'reports' | 'audit'
@@ -71,7 +72,7 @@ export default function App() {
     </aside>
     <main className="main-area">
       <header className="topbar"><button className="mobile-menu" onClick={() => setMobileOpen(true)}><Menu size={21} /></button><div className="crumb">Operaciones <b>/</b> {current.label}</div><div className="top-actions"><button className="icon-button"><Search size={18} /></button><button className="icon-button alert"><Bell size={18} /><i /></button><div className="user-menu"><span className="avatar">{initials}</span><span><b>{displayName}</b><small>{labels[roles[0] || 'Cliente']}</small></span><button className="icon-button" onClick={() => instance.logoutRedirect()}><LogOut size={16} /></button></div></div></header>
-      <section className="content"><div className="heading"><div><span className="eyebrow">SÁBADO, 26 DE SEPTIEMBRE DE 2026</span><h1>{greeting()}, {displayName.split(' ')[0]}.</h1><p>El pulso de tus operaciones de mantención.</p></div><div className="heading-actions"><span className="live"><Activity size={14} /> Datos actualizados</span>{canCreateOrder && <button className="primary" onClick={() => setView('workorders')}><ClipboardList size={16} /> Nueva orden</button>}</div></div><ViewContent view={view} roles={roles} account={account} instance={instance} onNavigate={setView} /></section>
+      <section className="content"><div className="heading"><div><span className="eyebrow">SÁBADO, 26 DE SEPTIEMBRE DE 2026</span><h1>{greeting()}, {displayName.split(' ')[0]}.</h1><p>El pulso de tus operaciones de mantención.</p></div><div className="heading-actions">{view !== 'reports' && view !== 'audit' && <span className="live"><Activity size={14} /> Datos actualizados</span>}{canCreateOrder && <button className="primary" onClick={() => setView('workorders')}><ClipboardList size={16} /> Nueva orden</button>}</div></div><ViewContent view={view} roles={roles} account={account} instance={instance} onNavigate={setView} /></section>
     </main>
   </div>
 }
@@ -80,8 +81,8 @@ function ViewContent({ view, roles, account, instance, onNavigate }: { view: Vie
   if (view === 'workorders') return <WorkOrders canEdit={roles.includes('Admin') || roles.includes('Supervisor')} canCreate={roles.some((role) => ['Admin', 'Supervisor', 'Cliente'].includes(role))} account={account} instance={instance} />
   if (view === 'catalog') return <CatalogView account={account} instance={instance} canEdit={roles.includes('Admin')} />
   if (view === 'spareparts') return <SparePartsView account={account} instance={instance} />
-  if (view === 'reports') return <Reports />
-  if (view === 'audit') return <AuditDummy />
+  if (view === 'reports') return <ReportsView key={account.homeAccountId} account={account} instance={instance} />
+  if (view === 'audit') return <AuditView key={account.homeAccountId} account={account} instance={instance} />
   return <Dashboard roles={roles} onNavigate={onNavigate} />
 }
 
@@ -247,8 +248,6 @@ function SparePartsView({ account, instance }: { account: AccountInfo; instance:
     </section>
   </>
 }
-function Reports() { return <><Toolbar eyebrow="INTELIGENCIA OPERACIONAL" title="Reportería" action="Últimos 7 días" /><div className="dummy-note"><BarChart3 size={16} /> Datos demostrativos: la reportería real se alimentará desde Kafka.</div><div className="report-grid"><section className="panel chart"><div className="panel-head"><div><span className="eyebrow">VOLUMEN DE ÓRDENES</span><h2>Órdenes por hora</h2></div><BarChart3 /></div><div className="bars">{[30, 48, 40, 68, 55, 76, 66, 92, 73, 88, 80, 100].map((height, i) => <i style={{ height: `${height}%` }} key={i} />)}</div></section><section className="panel metric"><span className="eyebrow">TIEMPO DE RESOLUCIÓN</span><strong>3h 42m</strong><em>↓ 18 min vs. período anterior</em><div className="progress"><i /></div><small>Objetivo operacional: 4h 00m</small></section></div></> }
-function AuditDummy() { return <><Toolbar eyebrow="CUMPLIMIENTO" title="Auditoría de eventos" action="Filtrar eventos" /><div className="dummy-note"><ShieldCheck size={16} /> Datos demostrativos: el timeline real se alimentará desde Kafka.</div><section className="panel audit-dummy">{[['ORDER_STATUS_CHANGED', 'Orden DF-1045 pasó a EN EJECUCIÓN', 'supervisor@digitalfix.cl'], ['ORDER_ASSIGNED', 'Técnico asignado a orden DF-1048', 'operador@digitalfix.cl'], ['ORDER_CREATED', 'Nueva orden creada', 'cliente@empresa.cl']].map(([event, text, user], index) => <div className="audit-row" key={event}><span className={`audit-dot ${['lime', 'blue', 'amber'][index]}`} /><div><strong>{text}</strong><small>{user} · 26 SEP 2026 · hace {8 + index * 9} min</small></div><code>{event}</code></div>)}</section></> }
 function Toolbar({ eyebrow, title, action, onAction }: { eyebrow: string; title: string; action?: string; onAction?: () => void }) { return <div className="toolbar"><div><span className="eyebrow">{eyebrow}</span><h2>{title}</h2></div>{action && <button className="primary" onClick={onAction}><Package size={16} /> {action}</button>}</div> }
 function Status({ label, tone }: { label: string; tone: string }) { return <span className={`status ${tone}`}><i />{label}</span> }
 function Login({ onLogin }: { onLogin: () => void }) { return <div className="login"><div className="login-card"><span className="brand-mark big"><Wrench size={26} /></span><span className="eyebrow">RED DE SERVICIO ELÉCTRICO</span><h1>Caso 6 -<br /><em>DigitalFix</em></h1><p>Gestiona órdenes, técnicos y recursos desde un solo lugar.</p><button className="primary login-button" onClick={onLogin}><UserRound size={17} /> Iniciar sesión con Microsoft</button><small>Acceso corporativo protegido por Microsoft Entra ID</small></div><div className="login-art"><span>DF / 01</span><h2>La precisión<br />también llega<br /><b>a terreno.</b></h2></div></div> }

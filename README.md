@@ -12,7 +12,7 @@ Login (Entra ID) ─► Roles del token ─► Menú por rol ─► Vistas ─�
 2. **Menú por rol**: solo se muestran las vistas permitidas (ver tabla abajo).
 3. **Llamadas a la API**: cada vista usa `api.ts`, que obtiene el token en silencio, agrega `Authorization: Bearer` y llama al BFF. Aplica timeout y reintenta solo GET (red/timeout/429/5xx); POST/PUT no se reintentan para evitar duplicados.
 4. **BFF → microservicios**: el BFF enruta a workorders, catalog, report y audit.
-5. **Eventos**: al cambiar el estado de una orden, workorders publica comandos en RabbitMQ y notify los consume (email, despacho, informe PDF).
+5. **Eventos**: workorders publica comandos en RabbitMQ y eventos en Kafka mediante la outbox. Report y audit proyectan los eventos en PostgreSQL; el front consulta sus API a través del BFF, no Kafka directamente.
 
 ### Ciclo de vida de una orden
 
@@ -41,7 +41,11 @@ En **Órdenes de trabajo**, el botón *Cambiar estado* abre un diálogo con la s
 | Cliente | Resumen, crear y consultar sus órdenes |
 | Auditor | Resumen y auditoría de solo lectura |
 
-Resumen y reportería usan datos de demostración. La seguridad efectiva debe aplicarla también el BFF y los microservicios.
+Resumen usa datos de demostración. Reportería consulta la proyección Kafka: órdenes creadas durante las últimas 24 horas, órdenes activas, resolución promedio histórica y servicios más solicitados en los últimos 7 días. Los datos pueden tardar en reflejarse. La API devuelve `0` para resolución cuando no hay órdenes resueltas; los nombres de servicios no vienen en la respuesta, por lo que se muestran sus UUID. Las ventanas son fijas en el backend.
+
+Auditoría muestra los eventos persistidos y permite filtrar por UUID de orden, usuario registrado y tipo exactos. Cuando se indica una orden, se consulta su timeline y los demás filtros se aplican en el front. Las fechas se muestran en la zona horaria del navegador. El usuario registrado procede de la orden y no necesariamente es el actor autenticado; rol e IP pueden estar ausentes. Los datos pueden tardar en aparecer por el procesamiento asíncrono y se pueden consultar nuevamente con **Actualizar**.
+
+El BFF valida roles cuando `SECURITY_ENABLED=true`. Los servicios report y audit solo incluyen `spring-security-core` y no habilitan seguridad de métodos ni validación de tokens: sus anotaciones `@PreAuthorize` no protegen el acceso directo en la implementación actual. Mantén esos servicios inaccesibles desde redes no confiables; ocultar opciones en el front no reemplaza la autorización.
 
 ## Demo de RabbitMQ (solo clase)
 
@@ -64,7 +68,7 @@ VITE_AZURE_CLIENT_ID=<SPA_CLIENT_ID>
 VITE_AZURE_API_CLIENT_ID=<API_CLIENT_ID>
 VITE_API_SCOPE=api://<API_CLIENT_ID>/access_as_user
 VITE_REDIRECT_URI=http://localhost:5173
-VITE_API_BASE_URL=https://kvl97jinbb.execute-api.us-east-1.amazonaws.com/dev
+VITE_API_BASE_URL=https://hamo7lc80f.execute-api.us-east-1.amazonaws.com/dev
 ```
 
 Asigna App Roles `Admin`, `Supervisor`, `Cliente` y `Auditor` a los usuarios/grupos en la Enterprise Application de la API.
@@ -79,12 +83,13 @@ Las acciones del front solo llegan a tu RabbitMQ local si apuntan al BFF local. 
 VITE_API_BASE_URL=http://localhost:8080
 ```
 
-Levanta RabbitMQ (5672/15672), `ms-digitalfix-notify` (8086), `ms-digitalfix-workorders` (8081), `ms-digitalfix-catalog` (8082) y `ms-digitalfix-bff` (8080), y luego el front. Con el BFF local sin seguridad (`SECURITY_ENABLED=false`) los endpoints no validan el token. Borra `.env.local` para volver a la nube.
+Levanta RabbitMQ (5672/15672), `ms-digitalfix-notify` (8086), `ms-digitalfix-workorders` (8081), `ms-digitalfix-catalog` (8082) y `ms-digitalfix-bff` (8080), y luego el front. Para reportería y auditoría, inicia también `ms-digitalfix-report` (8084), `ms-digitalfix-audit` (8085), el [clúster Kafka](../kafka/README.md) y PostgreSQL. La outbox y sus triggers deben estar instalados en la base. Con el BFF local sin seguridad (`SECURITY_ENABLED=false`) los endpoints no validan el token. Borra `.env.local` para volver a la nube.
 
 ## Ejecutar y probar
 
 ```powershell
 npm install
+npm run test
 npm run dev -- --host localhost
 ```
 

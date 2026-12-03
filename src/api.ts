@@ -1,7 +1,7 @@
 import type { IPublicClientApplication, AccountInfo } from '@azure/msal-browser'
 import { loginRequest } from './authConfig'
 
-const baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080'
+const baseUrl = import.meta.env.VITE_API_BASE_URL || 'https://hamo7lc80f.execute-api.us-east-1.amazonaws.com/dev'
 const retryPolicy = { maxAttempts: 3, baseDelayMs: 400, timeoutMs: 8000 }
 
 export type OrderStatus = 'CREATED' | 'ASSIGNED' | 'EN_ROUTE' | 'IN_PROGRESS' | 'CLOSED' | 'CANCELLED'
@@ -19,6 +19,18 @@ export interface WorkOrder {
 }
 export interface CatalogService { id: string; code: string; name: string; description?: string; rate: number; active: boolean }
 export interface SparePart { id: string; code: string; name: string; description?: string; stockQuantity: number; minimumStock: number; unitPrice: number; active: boolean }
+export interface ReportKpis { ordersPerHour: number; activeOrders: number; averageResolutionMinutes: number; source: string; range: string }
+export interface TopService { serviceId: string; total: number }
+export interface AuditEvent {
+  id: string
+  workOrderId: string
+  type: string
+  userId: string | null
+  role: string | null
+  timestamp: string
+  sourceIp: string | null
+  payload: Record<string, unknown>
+}
 
 async function request<T>(instance: IPublicClientApplication, account: AccountInfo, path: string, init: RequestInit = {}): Promise<T> {
   const token = (await withTimeout(instance.acquireTokenSilent({ ...loginRequest, account }), retryPolicy.timeoutMs, 'La autenticación tardó demasiado')).accessToken
@@ -75,4 +87,17 @@ export const digitalFixApi = {
     request<SparePart>(instance, account, '/api/catalog/spare-parts', { method: 'POST', body: JSON.stringify(body) }),
   updateSparePart: (instance: IPublicClientApplication, account: AccountInfo, id: string, body: { name: string; description: string; stockQuantity: number; minimumStock: number; unitPrice: number; active: boolean }) =>
     request<SparePart>(instance, account, `/api/catalog/spare-parts/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  reportKpis: (instance: IPublicClientApplication, account: AccountInfo) =>
+    request<ReportKpis>(instance, account, '/api/report/kpis?range=last24h'),
+  topServices: (instance: IPublicClientApplication, account: AccountInfo) =>
+    request<TopService[]>(instance, account, '/api/report/top-services?range=last7d'),
+  searchAudit: (instance: IPublicClientApplication, account: AccountInfo, filters: { userId?: string; eventType?: string }) => {
+    const params = new URLSearchParams()
+    if (filters.userId) params.set('userId', filters.userId)
+    if (filters.eventType) params.set('eventType', filters.eventType)
+    const query = params.toString()
+    return request<AuditEvent[]>(instance, account, `/api/audit${query ? `?${query}` : ''}`)
+  },
+  auditByOrder: (instance: IPublicClientApplication, account: AccountInfo, workOrderId: string) =>
+    request<AuditEvent[]>(instance, account, `/api/audit/${encodeURIComponent(workOrderId)}`),
 }
